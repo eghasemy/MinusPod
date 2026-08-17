@@ -19,6 +19,7 @@ from database.queue import QueueMixin
 from database.search import SearchMixin
 from database.auth_lockout import AuthLockoutMixin
 from database.podping_hosts import PodpingHostMixin
+from database.users import UsersMixin
 
 logger = logging.getLogger(__name__)
 
@@ -287,7 +288,8 @@ Transcript:
 class Database(SchemaMixin, PodcastMixin, EpisodeMixin, SettingsMixin,
                PatternMixin, SponsorMixin, StatsMixin, MaintenanceMixin,
                FingerprintMixin, CueTemplateMixin, CueDetectionMixin,
-               QueueMixin, SearchMixin, AuthLockoutMixin, PodpingHostMixin):
+               QueueMixin, SearchMixin, AuthLockoutMixin, UsersMixin,
+               PodpingHostMixin):
     """SQLite database manager with thread-safe connections."""
 
     _instance = None

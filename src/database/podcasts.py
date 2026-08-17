@@ -42,9 +42,14 @@ def podping_declaration_columns(uses_podping: Optional[bool],
 class PodcastMixin:
     """Podcast management methods."""
 
-    def get_all_podcasts(self) -> List[Dict]:
+    def get_all_podcasts(self, user_id=None) -> List[Dict]:
         """Get all podcasts with episode counts."""
         conn = self.get_connection()
+        where = ""
+        params = []
+        if user_id is not None:
+            where = "WHERE p.user_id = ?"
+            params = [user_id]
         cursor = conn.execute(f"""
             SELECT p.*,
                    COUNT(e.id) as episode_count,
@@ -53,9 +58,10 @@ class PodcastMixin:
                    {_STATUS_COUNT_SELECT}
             FROM podcasts p
             LEFT JOIN episodes e ON p.id = e.podcast_id
+            {where}
             GROUP BY p.id
             ORDER BY p.created_at DESC
-        """)
+        """, params)
         return [dict(row) for row in cursor.fetchall()]
 
     def get_podcast_feed_urls(self) -> List[Dict]:
@@ -81,9 +87,14 @@ class PodcastMixin:
         """)
         return [row['network_id_override'] for row in cursor.fetchall()]
 
-    def get_podcast_by_slug(self, slug: str) -> Optional[Dict]:
+    def get_podcast_by_slug(self, slug: str, user_id=None) -> Optional[Dict]:
         """Get podcast by slug with episode counts."""
         conn = self.get_connection()
+        where = "WHERE p.slug = ?"
+        params = [slug]
+        if user_id is not None:
+            where += " AND p.user_id = ?"
+            params.append(user_id)
         cursor = conn.execute(f"""
             SELECT p.*,
                    COUNT(e.id) as episode_count,
@@ -92,9 +103,9 @@ class PodcastMixin:
                    {_STATUS_COUNT_SELECT}
             FROM podcasts p
             LEFT JOIN episodes e ON p.id = e.podcast_id
-            WHERE p.slug = ?
+            {where}
             GROUP BY p.id
-        """, (slug,))
+        """, params)
         row = cursor.fetchone()
         return dict(row) if row else None
 
@@ -189,16 +200,17 @@ class PodcastMixin:
         val = row['cue_template_score_override']
         return float(val) if val is not None else None
 
-    def create_podcast(self, slug: str, source_url: str, title: str = None) -> int:
+    def create_podcast(self, slug: str, source_url: str, title: str = None,
+                       user_id: Optional[int] = None) -> int:
         """Create a new podcast. Returns podcast ID.
 
         New feeds get own_episode_guids=1 (#598); existing rows stay NULL.
         """
         conn = self.get_connection()
         cursor = conn.execute(
-            """INSERT INTO podcasts (slug, source_url, title, own_episode_guids)
-               VALUES (?, ?, ?, 1)""",
-            (slug, source_url, title)
+            """INSERT INTO podcasts (slug, source_url, title, own_episode_guids, user_id)
+               VALUES (?, ?, ?, 1, ?)""",
+            (slug, source_url, title, user_id)
         )
         conn.commit()
         return cursor.lastrowid

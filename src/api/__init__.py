@@ -4,7 +4,7 @@ import os
 import re
 import time
 from typing import Optional
-from flask import Blueprint, abort, jsonify, request, session
+from flask import Blueprint, abort, current_app, jsonify, request, session
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from functools import wraps
@@ -68,6 +68,7 @@ AUTH_EXEMPT_PATHS = frozenset({
     '/api/v1/auth/status',   # used by the UI to decide whether to show login
     '/api/v1/auth/login',    # initial login
     '/api/v1/auth/logout',   # terminate session
+    '/api/v1/auth/register', # Initial admin setup (multi-user mode)
     # First-time setup + self-service rekey. The handler body-verifies
     # `currentPassword` when one is already set, so an unauthenticated
     # caller with no prior password can bootstrap, while an existing
@@ -114,20 +115,27 @@ def check_auth():
             if pattern.match(path):
                 return None
 
-    # Check if password is set
     db = get_database()
-    password_hash = db.get_setting('app_password')
-    if not password_hash or password_hash == '':
-        # No password set: the instance is intentionally unprotected and fully
-        # functional, matching the optional-password design. Every endpoint is
-        # served (no auth, no CSRF) until a password is set under Settings >
-        # Security, at which point the session + CSRF checks below take over. A
-        # no-password instance exposed to the network is fully open by design.
-        return None
+    if current_app.config.get('MULTI_USER_MODE', False):
+        user_id = session.get('user_id')
+        user = db.get_user_by_id(user_id) if user_id else None
+        if (not session.get('authenticated', False) or not user_id
+                or not user or not user.get('is_active')):
+            session.clear()
+            return error_response('Authentication required', 401)
+    else:
+        password_hash = db.get_setting('app_password')
+        if not password_hash or password_hash == '':
+            # No password set: the instance is intentionally unprotected and fully
+            # functional, matching the optional-password design. Every endpoint is
+            # served (no auth, no CSRF) until a password is set under Settings >
+            # Security, at which point the session + CSRF checks below take over. A
+            # no-password instance exposed to the network is fully open by design.
+            return None
 
-    # Check session
-    if not session.get('authenticated', False):
-        return error_response('Authentication required', 401)
+        # Check session
+        if not session.get('authenticated', False):
+            return error_response('Authentication required', 401)
 
     # Double-submit CSRF check for mutating methods. SameSite=Strict on
     # the session cookie is the primary defense; the token header is a
@@ -157,6 +165,11 @@ def get_database():
         or os.environ.get('MINUSPOD_DATA_DIR')
     )
     return Database(data_dir) if data_dir else Database()
+
+
+def get_current_user_id() -> Optional[int]:
+    """Current authenticated multi-user id, if any."""
+    return session.get('user_id')
 
 
 def get_feed_auth_key(db):

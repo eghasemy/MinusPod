@@ -1,5 +1,5 @@
 import { useState, FormEvent } from 'react';
-import { useNavigate, Navigate } from 'react-router';
+import { useNavigate, Navigate, Link } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { takeLoginRedirect } from '../utils/loginRedirect';
@@ -9,8 +9,9 @@ import { focusRing } from '../components/fieldStyles';
 
 function Login() {
   const navigate = useNavigate();
-  const { login, isAuthenticated, isPasswordSet, isLoading, refreshStatus } = useAuth();
+  const { login, isAuthenticated, isPasswordSet, isLoading, refreshStatus, multiUserMode, setupRequired } = useAuth();
   const { theme } = useTheme();
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -25,11 +26,16 @@ function Login() {
     );
   }
 
+  // In multi-user mode, redirect to /register when no users exist yet
+  if (!isLoading && multiUserMode && setupRequired) {
+    return <Navigate to="/register" replace />;
+  }
+
   // Guard: wait for auth status (!isLoading) and suppress during submit
   // (!isSubmitting -- handleSubmit owns navigation once it starts, and
   // refreshStatus() inside it will have set isAuthenticated by the time
   // navigate() is called; firing the guard first double-consumes takeLoginRedirect).
-  if (!isLoading && !isSubmitting && (isAuthenticated || !isPasswordSet)) {
+  if (!isLoading && !isSubmitting && (isAuthenticated || (!multiUserMode && !isPasswordSet))) {
     return <Navigate to={takeLoginRedirect()} replace />;
   }
 
@@ -39,7 +45,7 @@ function Login() {
     setIsSubmitting(true);
 
     try {
-      const success = await login(password);
+      const success = await login(password, multiUserMode ? username : undefined);
       if (success) {
         // Verify the cookie actually persisted: a Secure cookie over plain HTTP
         // is silently discarded by the browser, so the POST appears successful
@@ -59,7 +65,7 @@ function Login() {
         navigate(takeLoginRedirect(), { replace: true });
         return;
       }
-      setError('Invalid password');
+      setError(multiUserMode ? 'Invalid username or password' : 'Invalid password');
       setPassword('');
     } catch {
       setError('Login failed. Please try again.');
@@ -77,10 +83,30 @@ function Login() {
               alt="MinusPod"
               className="h-10 mx-auto"
             />
-            <p className="text-sm text-muted-foreground mt-2">Enter password to continue</p>
+            <p className="text-sm text-muted-foreground mt-2">
+              {multiUserMode ? 'Sign in to your account' : 'Enter password to continue'}
+            </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {multiUserMode && (
+              <div>
+                <label htmlFor="username" className="sr-only">
+                  Username
+                </label>
+                <input
+                  type="text"
+                  id="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Username"
+                  required
+                  autoFocus
+                  autoComplete="username"
+                  className="w-full px-4 py-3 rounded-lg border border-input bg-background text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-ring"
+                />
+              </div>
+            )}
             <div>
               <label htmlFor="password" className="sr-only">
                 Password
@@ -92,7 +118,8 @@ function Login() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password"
                 required
-                autoFocus
+                autoFocus={!multiUserMode}
+                autoComplete="current-password"
                 className="w-full px-4 py-3 rounded-lg border border-input bg-background text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-ring"
               />
             </div>
@@ -105,13 +132,22 @@ function Login() {
 
             <button
               type="submit"
-              disabled={isSubmitting || !password}
+              disabled={isSubmitting || !password || (multiUserMode && !username)}
               className={`w-full px-4 py-3 rounded-lg ${btnPrimary} disabled:opacity-50 transition-colors font-medium ${focusRing}`}
             >
               {isSubmitting ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
         </div>
+
+        {multiUserMode && (
+          <p className="text-center text-xs text-muted-foreground mt-4">
+            Need access?{' '}
+            <Link to="/register" className="underline hover:text-foreground">
+              Set up first account
+            </Link>
+          </p>
+        )}
       </div>
     </div>
   );

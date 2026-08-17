@@ -85,6 +85,7 @@ TABLE_DDL['podcasts'] = """CREATE TABLE IF NOT EXISTS podcasts (
     only_expose_processed_episodes INTEGER,
     tags TEXT NOT NULL DEFAULT '[]',
     user_tags TEXT NOT NULL DEFAULT '[]',
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 )"""
@@ -448,6 +449,17 @@ TABLE_DDL['podping_hosts'] = """CREATE TABLE IF NOT EXISTS podping_hosts (
     ping_count INTEGER NOT NULL DEFAULT 0
 )"""
 
+TABLE_DDL['users'] = """CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT UNIQUE NOT NULL COLLATE NOCASE,
+    email TEXT,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('admin', 'user')),
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+)"""
+
 SCHEMA_SQL = """
 PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = WAL;
@@ -502,6 +514,7 @@ CREATE INDEX IF NOT EXISTS idx_queue_status_priority ON auto_process_queue(statu
 CREATE INDEX IF NOT EXISTS idx_queue_podcast_episode ON auto_process_queue(podcast_id, episode_id);
 
 CREATE INDEX IF NOT EXISTS idx_podcasts_slug ON podcasts(slug);
+CREATE INDEX IF NOT EXISTS idx_podcasts_user_id ON podcasts(user_id);
 CREATE INDEX IF NOT EXISTS idx_episodes_podcast_id ON episodes(podcast_id);
 CREATE INDEX IF NOT EXISTS idx_episodes_episode_id ON episodes(episode_id);
 CREATE INDEX IF NOT EXISTS idx_episodes_podcast_episode ON episodes(podcast_id, episode_id);
@@ -589,4 +602,7 @@ CREATE INDEX IF NOT EXISTS idx_cue_dismissals_podcast
 """ + TABLE_DDL['podping_hosts'] + """;
 CREATE INDEX IF NOT EXISTS idx_podping_hosts_last_seen
     ON podping_hosts(last_seen_at DESC);
+
+-- users (3.0.0): multi-user login/accounts.
+""" + TABLE_DDL['users'] + """;
 """

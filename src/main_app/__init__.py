@@ -528,6 +528,7 @@ app.config['SESSION_COOKIE_SECURE'] = _default_session_cookie_secure()
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = os.environ.get('SESSION_COOKIE_SAMESITE', 'Strict')
 app.config['PERMANENT_SESSION_LIFETIME'] = int(os.environ.get('SESSION_LIFETIME_HOURS', '24')) * 3600
+app.config['MULTI_USER_MODE'] = os.environ.get('MULTI_USER_MODE', '').lower() in ('1', 'true', 'yes')
 
 # Hard cap on request body size. Chosen to cover the largest legitimate
 # request (OPML import and patterns export round-trip both target ~10 MB);
