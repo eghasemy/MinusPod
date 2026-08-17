@@ -507,6 +507,10 @@ class SchemaMixin:
         pod_cols = self._get_table_columns(conn, 'podcasts')
         self._add_column_if_missing(conn, 'podcasts', 'tags', "TEXT NOT NULL DEFAULT '[]'", pod_cols)
         self._add_column_if_missing(conn, 'podcasts', 'user_tags', "TEXT NOT NULL DEFAULT '[]'", pod_cols)
+        self._add_column_if_missing(
+            conn, 'podcasts', 'user_id',
+            'INTEGER REFERENCES users(id) ON DELETE SET NULL', pod_cols,
+        )
 
         # episodes.tags (2.4.0)
         ep_cols = self._get_table_columns(conn, 'episodes')
@@ -933,6 +937,28 @@ class SchemaMixin:
                 logger.info("Migration: Created auth_failures table")
         except Exception as e:
             logger.debug(f"auth_failures table creation (may already exist): {e}")
+
+        # Migration: Create users table for multi-user mode (3.0.0+)
+        if not self._table_exists(conn, 'users'):
+            conn.executescript(TABLE_DDL['users'] + ';')
+            conn.commit()
+            logger.info("Migration: Created users table")
+
+        # Migration: Add user_id column to podcasts table (3.0.0+)
+        pod_cols = self._get_table_columns(conn, 'podcasts')
+        self._add_column_if_missing(
+            conn, 'podcasts', 'user_id',
+            'INTEGER REFERENCES users(id) ON DELETE SET NULL', pod_cols,
+        )
+
+        # Migration: Add user_id index on podcasts
+        try:
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_podcasts_user_id ON podcasts(user_id)"
+            )
+            conn.commit()
+        except Exception:
+            pass
 
         # Migration: Convert numeric podcast_ids to slugs in ad_patterns table
         # This fixes a bug where auto-created patterns stored numeric IDs instead of slugs

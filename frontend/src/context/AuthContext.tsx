@@ -5,7 +5,12 @@ interface AuthContextType {
   isLoading: boolean;
   isAuthenticated: boolean;
   isPasswordSet: boolean;
-  login: (password: string) => Promise<boolean>;
+  multiUserMode: boolean;
+  setupRequired: boolean;
+  username: string | null;
+  role: 'admin' | 'user' | null;
+  userId: number | null;
+  login: (password: string, username?: string) => Promise<boolean>;
   logout: () => Promise<void>;
   refreshStatus: () => Promise<AuthStatus>;
 }
@@ -19,6 +24,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authStatus, setAuthStatus] = useState<AuthStatus>({
     passwordSet: false,
     authenticated: false,
+    multiUserMode: false,
+    username: null,
+    role: null,
+    userId: null,
+    setupRequired: false,
   });
 
   const refreshStatus = async (): Promise<AuthStatus> => {
@@ -29,7 +39,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error('Failed to get auth status:', error);
       // On error, assume not authenticated
-      const fallback: AuthStatus = { passwordSet: true, authenticated: false };
+      const fallback: AuthStatus = {
+        passwordSet: true,
+        authenticated: false,
+        multiUserMode: false,
+        username: null,
+        role: null,
+        userId: null,
+        setupRequired: false,
+      };
       setAuthStatus(fallback);
       return fallback;
     } finally {
@@ -44,9 +62,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshStatus();
   }, []);
 
-  const login = async (password: string): Promise<boolean> => {
+  const login = async (password: string, username?: string): Promise<boolean> => {
     try {
-      const response = await apiLogin(password);
+      const response = await apiLogin(password, username);
       // Return the server's verdict without mutating auth state.
       // refreshStatus() (called by Login after this) is the sole source of
       // truth for isAuthenticated, so we don't optimistically set it here.
@@ -62,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error('Logout error:', error);
     } finally {
-      setAuthStatus(prev => ({ ...prev, authenticated: false }));
+      setAuthStatus(prev => ({ ...prev, authenticated: false, username: null, role: null, userId: null }));
     }
   };
 
@@ -72,6 +90,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading,
         isAuthenticated: authStatus.authenticated,
         isPasswordSet: authStatus.passwordSet,
+        multiUserMode: authStatus.multiUserMode ?? false,
+        setupRequired: authStatus.setupRequired ?? false,
+        username: authStatus.username ?? null,
+        role: authStatus.role ?? null,
+        userId: authStatus.userId ?? null,
         login,
         logout,
         refreshStatus,

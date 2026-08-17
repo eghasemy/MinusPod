@@ -46,7 +46,7 @@ function isPathActive(pathname: string, to: string): boolean {
 
 function Layout() {
   const { theme, toggleTheme } = useTheme();
-  const { logout, isPasswordSet } = useAuth();
+  const { logout, isPasswordSet, multiUserMode, username } = useAuth();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -136,22 +136,29 @@ function Layout() {
                   </svg>
                 )}
               </button>
-              {isPasswordSet && (
-                <button
-                  onClick={handleLogout}
-                  className={`p-2 rounded-md ${btnGhost} ${focusRing} transition-colors`}
-                  aria-label="Log out"
-                  title="Log out"
-                >
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l3 3m0 0l-3 3m3-3H2.25"
-                    />
-                  </svg>
-                </button>
+              {(isPasswordSet || multiUserMode) && (
+                <>
+                  {multiUserMode && username && (
+                    <span className="hidden sm:inline-block text-xs text-muted-foreground px-2 py-1 rounded-md bg-muted" title={`Signed in as ${username}`}>
+                      {username}
+                    </span>
+                  )}
+                  <button
+                    onClick={handleLogout}
+                    className={`p-2 rounded-md ${btnGhost} ${focusRing} transition-colors`}
+                    aria-label="Log out"
+                    title="Log out"
+                  >
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l3 3m0 0l-3 3m3-3H2.25"
+                      />
+                    </svg>
+                  </button>
+                </>
               )}
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -173,6 +180,11 @@ function Layout() {
         </div>
         {mobileMenuOpen && (
           <div className="sm:hidden border-t border-border bg-card">
+            {multiUserMode && username && (
+              <div className="px-4 pt-3 pb-1">
+                <p className="text-xs text-muted-foreground">Signed in as <span className="font-medium text-foreground">{username}</span></p>
+              </div>
+            )}
             <nav className="flex flex-col px-4 py-2 gap-1">
               {NAV_ITEMS.map((item) => (
                 <NavLink

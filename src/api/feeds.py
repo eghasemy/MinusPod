@@ -9,11 +9,11 @@ from urllib.parse import urlparse
 
 import defusedxml.ElementTree as DefusedET
 
-from flask import request, Response
+from flask import current_app, request, Response
 
 from api import (
     api, limiter, log_request, json_response, error_response,
-    get_database, get_storage, get_feed_auth_key, get_status_service,
+    get_current_user_id, get_database, get_storage, get_feed_auth_key, get_status_service,
     _serialize_auto_process, _deserialize_auto_process,
     _serialize_nullable_bool, _deserialize_nullable_bool,
     _normalize_nullable_finite_float,
@@ -51,6 +51,11 @@ from utils.url import validate_url, SSRFError
 from utils.validation import is_valid_slug
 
 from slugify import slugify as make_slug
+
+
+def _current_podcast_user_id():
+    """Current podcast owner scope in multi-user mode."""
+    return get_current_user_id() if current_app.config.get('MULTI_USER_MODE') else None
 
 
 def _normalize_language_override(value):
@@ -552,8 +557,9 @@ def _podcast_listing_fields(podcast, podping) -> dict:
 def list_feeds():
     """List all podcast feeds with metadata."""
     db = get_database()
+    user_id = _current_podcast_user_id()
 
-    podcasts = db.get_all_podcasts()
+    podcasts = db.get_all_podcasts(user_id=user_id)
     feed_auth_key = get_feed_auth_key(db)
 
     podping = _podping_context(db)
@@ -640,9 +646,10 @@ def add_feed():
         )
 
     db = get_database()
+    user_id = _current_podcast_user_id()
 
     # Check if slug already exists
-    existing = db.get_podcast_by_slug(slug)
+    existing = db.get_podcast_by_slug(slug, user_id=user_id)
     if existing:
         return error_response(f'Feed with slug "{slug}" already exists', 409)
 
@@ -663,7 +670,7 @@ def add_feed():
 
     # Create podcast
     try:
-        db.create_podcast(slug, source_url)
+        db.create_podcast(slug, source_url, user_id=user_id)
         logger.info(f"Created new feed: {slug} -> {source_url}")
 
         # Apply auto-process override if provided (before initial refresh)
@@ -759,6 +766,7 @@ def import_opml():
 
     # Import feeds
     db = get_database()
+    user_id = _current_podcast_user_id()
     from rss_parser import RSSParser
 
     imported = []
@@ -804,14 +812,14 @@ def import_opml():
             continue
 
         # Check if slug already exists
-        existing = db.get_podcast_by_slug(slug)
+        existing = db.get_podcast_by_slug(slug, user_id=user_id)
         if existing:
             skipped.append({'url': source_url, 'slug': slug, 'reason': 'Already exists'})
             continue
 
         # Create podcast
         try:
-            db.create_podcast(slug, source_url, title or None)
+            db.create_podcast(slug, source_url, title or None, user_id=user_id)
             imported.append({'url': source_url, 'slug': slug})
             logger.info(f"OPML import: Created feed {slug}")
         except Exception as e:
@@ -827,7 +835,7 @@ def import_opml():
         try:
             from main_app.feeds import refresh_rss_feed
             for feed in imported[:5]:  # Limit to first 5 to avoid overload
-                podcast = db.get_podcast_by_slug(feed['slug'])
+                podcast = db.get_podcast_by_slug(feed['slug'], user_id=user_id)
                 if podcast:
                     refresh_rss_feed(feed['slug'], podcast['source_url'])
         except Exception as e:
@@ -859,7 +867,7 @@ def export_opml():
         return error_response('mode must be "original" or "modified"', 400)
 
     db = get_database()
-    podcasts = db.get_all_podcasts()
+    podcasts = db.get_all_podcasts(user_id=_current_podcast_user_id())
     # Keyed while feed auth is enabled, so a re-import after enable or
     # rotation subscribes apps with working URLs.
     base_url = os.environ.get('BASE_URL', 'http://localhost:8000')
@@ -886,8 +894,9 @@ def export_opml():
 def get_feed(slug):
     """Get a single podcast feed by slug."""
     db = get_database()
+    user_id = _current_podcast_user_id()
 
-    podcast = db.get_podcast_by_slug(slug)
+    podcast = db.get_podcast_by_slug(slug, user_id=user_id)
     if not podcast:
         return error_response('Feed not found', 404)
 
@@ -927,8 +936,9 @@ def get_feed(slug):
 def update_feed(slug):
     """Update podcast feed settings (network, DAI platform, etc.)."""
     db = get_database()
+    user_id = _current_podcast_user_id()
 
-    podcast = db.get_podcast_by_slug(slug)
+    podcast = db.get_podcast_by_slug(slug, user_id=user_id)
     if not podcast:
         return error_response('Feed not found', 404)
 
@@ -1109,7 +1119,7 @@ def update_feed(slug):
         invalidate_feed_cache()
 
         # Return updated feed data
-        podcast = db.get_podcast_by_slug(slug)
+        podcast = db.get_podcast_by_slug(slug, user_id=user_id)
 
         # Settings changes that alter the served RSS body must regenerate it.
         # Clearing etag/last_modified first ensures that if the force-refresh
@@ -1148,8 +1158,9 @@ def delete_feed(slug):
     """Delete a podcast feed and all associated data."""
     db = get_database()
     storage = get_storage()
+    user_id = _current_podcast_user_id()
 
-    podcast = db.get_podcast_by_slug(slug)
+    podcast = db.get_podcast_by_slug(slug, user_id=user_id)
     if not podcast:
         return error_response('Feed not found', 404)
 
@@ -1205,8 +1216,9 @@ def refresh_feed(slug):
     }
     """
     db = get_database()
+    user_id = _current_podcast_user_id()
 
-    podcast = db.get_podcast_by_slug(slug)
+    podcast = db.get_podcast_by_slug(slug, user_id=user_id)
     if not podcast:
         return error_response('Feed not found', 404)
 
@@ -1227,7 +1239,7 @@ def refresh_feed(slug):
         refresh_rss_feed(slug, podcast['source_url'], force=force)
 
         # Get updated info
-        podcast = db.get_podcast_by_slug(slug)
+        podcast = db.get_podcast_by_slug(slug, user_id=user_id)
         episodes, total = db.get_episodes(slug)
 
         logger.info(f"Refreshed feed: {slug}")
@@ -1264,7 +1276,7 @@ def refresh_all_feeds():
         from main_app.feeds import refresh_all_feeds as do_refresh
         do_refresh(force=force)
 
-        podcasts = db.get_all_podcasts()
+        podcasts = db.get_all_podcasts(user_id=_current_podcast_user_id())
 
         logger.info(f"Refreshed all feeds (force={force})")
         return json_response({
@@ -1346,7 +1358,7 @@ def get_artwork(slug):
         # hammers the upstream host. The 15-minute refresh cycle retries
         # downloads naturally; let it do the work.
         db = get_database()
-        podcast = db.get_podcast_by_slug(slug)
+        podcast = db.get_podcast_by_slug(slug, user_id=_current_podcast_user_id())
         if podcast and podcast.get('artwork_cached'):
             db.update_podcast(slug, artwork_cached=0)
             artwork_url = podcast.get('artwork_url')
@@ -1381,7 +1393,7 @@ def get_feed_tags(slug):
     Output: {effective: [...], rss: [...], episode: [...], user: [...]}
     """
     db = get_database()
-    if not db.get_podcast_by_slug(slug):
+    if not db.get_podcast_by_slug(slug, user_id=_current_podcast_user_id()):
         return error_response('Feed not found', 404)
     return json_response(db.get_podcast_tags(slug))
 
@@ -1395,7 +1407,7 @@ def get_ad_distribution(slug):
     be enabled): purely informational for the feed detail panel.
     """
     db = get_database()
-    if not db.get_podcast_by_slug(slug):
+    if not db.get_podcast_by_slug(slug, user_id=_current_podcast_user_id()):
         return error_response('Feed not found', 404)
 
     dist = compute_ad_distribution(db, slug)
@@ -1429,7 +1441,7 @@ def update_feed_tags(slug):
     """
     from utils.community_tags import valid_tags
     db = get_database()
-    if not db.get_podcast_by_slug(slug):
+    if not db.get_podcast_by_slug(slug, user_id=_current_podcast_user_id()):
         return error_response('Feed not found', 404)
     data = request.get_json() or {}
     user_tags = data.get('user_tags')
@@ -1460,8 +1472,9 @@ def rerender_segments(slug):
     segments, no ad detections) counts as skipped.
     """
     db = get_database()
+    user_id = _current_podcast_user_id()
 
-    podcast = db.get_podcast_by_slug(slug)
+    podcast = db.get_podcast_by_slug(slug, user_id=user_id)
     if not podcast:
         return error_response('Feed not found', 404)
 

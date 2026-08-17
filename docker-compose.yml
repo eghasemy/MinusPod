@@ -69,6 +69,21 @@ services:
       # do not flip this on a dual-protocol setup.
       # - MINUSPOD_ENABLE_HSTS=${MINUSPOD_ENABLE_HSTS:-false}
 
+      # =================================================================
+      # Multi-user mode (3.0.0+)
+      # =================================================================
+      # Set to true to enable per-user accounts. When enabled:
+      #   - Login requires username + password (not just a password).
+      #   - Each user's podcast feeds are isolated from other users'.
+      #   - On first launch the UI redirects to /register to create the
+      #     initial admin account.
+      #   - Existing single-user installs: leave unset (or false) and
+      #     the original single-password auth continues unchanged.
+      # Migration: if you switch an existing install to multi-user mode,
+      #   clear app_password from Settings first, then register an admin
+      #   account at /register.
+      # - MULTI_USER_MODE=${MULTI_USER_MODE:-false}
+
       # Opt-in error reporting. URL or DSN from sentry.io.
       # - SENTRY_DSN=${SENTRY_DSN}
 

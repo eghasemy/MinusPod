@@ -16,6 +16,7 @@ import SponsorsPage from './pages/SponsorsPage';
 import HistoryPage from './pages/HistoryPage';
 import StatsPage from './pages/StatsPage';
 import Login from './pages/Login';
+import Register from './pages/Register';
 import Search from './pages/Search';
 
 function RootLayout() {
@@ -33,6 +34,7 @@ const router = createBrowserRouter(
       element: <RootLayout />,
       children: [
         { path: '/login', element: <Login /> },
+        { path: '/register', element: <Register /> },
         {
           path: '/',
           element: <Layout />,
